@@ -345,12 +345,11 @@ el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=tru
     <p class="lab2-graph-note">
         Results are obtained from the existing dispatch comparison API.
         Runtime measurements are single-run observations.
-        Expanded nodes count processed partial assignment states.
-        Generated nodes count feasible candidate successors.
-        Look-ahead checks count candidate/future-request evaluations.
-        These are not recursive CSP tree expansion counts.
-        Strategy names refer to the existing bounded heuristic
-        implementations, not exhaustive classical CSP solvers.
+        Expanded nodes count recursive search states and greedy/replay states.
+        Generated nodes count feasible candidate options, including replay work.
+        Forward checks count future-domain evaluations.
+        Search metrics include recursive states and greedy/replay fallback work.
+        Search uses bounded six-request windows; no global optimality guarantee.
         Scalability uses the same fleet configuration and seed
         for 100, 150 and 250 requests.
     </p>
@@ -366,14 +365,14 @@ el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=tru
         backtracking: "#6ee7c5",
         backjumping: "#60a5fa",
         forward_checking: "#fbbf24",
-        local_search: "#c4b5fd"
+        local_search: "#c4b5fd", greedy: "#f472b6"
     };
 
     const names = {
         backtracking: "Backtracking",
         backjumping: "Backjumping",
         forward_checking: "Forward Checking",
-        local_search: "Local Search (Greedy)"
+        local_search: "Local Search", greedy: "Greedy"
     };
 
     const output = el("lab2-graph-output");
@@ -637,24 +636,14 @@ el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=tru
                 ""
             );
 
-            drawGraph(
-                "9. Expanded Assignment Nodes",
-                metricRows(rows, r => r.expanded_nodes),
-                "nodes"
-            );
-
-            drawGraph(
-                "10. Generated Feasible Successors",
-                metricRows(rows, r => r.generated_nodes),
-                "nodes"
-            );
-
-            drawGraph(
-                "11. Look-ahead Checks",
-                metricRows(rows, r => r.lookahead_checks),
-                ""
-            );
-
+                        drawGraph("9. Expanded Search / Replay States", metricRows(rows, r => r.expanded_nodes), "");
+            drawGraph("10. Generated Feasible Candidates", metricRows(rows, r => r.generated_nodes), "");
+            drawGraph("11. Forward Checking Evaluations", metricRows(rows, r => r.lookahead_checks), "");
+            drawGraph("12. Backtracks (Undo Operations)", metricRows(rows, r => r.backtracks), "");
+            drawGraph("13. Backjump Skipped Levels", metricRows(rows, r => r.backjumps), "");
+            drawGraph("14. Domain Values Pruned", metricRows(rows, r => r.domain_pruned), "");
+            drawGraph("15. Local Search Iterations", metricRows(rows, r => r.local_iterations), "");
+            drawGraph("16. Search Budget Hits", metricRows(rows, r => r.budget_hits), "");
             const scaling = [];
 
             for (const count of [100, 150, 250]) {

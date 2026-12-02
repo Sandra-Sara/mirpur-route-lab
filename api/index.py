@@ -231,8 +231,9 @@ def dispatch_compare():
         p=request.get_json(force=True) or {}
         opts={k:p[k] for k in ('count','ambulances','rescue_vans','fire_engines','seed','traffic','deadline','blocked_zones') if k in p}
         rows=[]
-        for strategy in ('backtracking','backjumping','forward_checking','local_search'):
+        for strategy in ('backtracking','backjumping','forward_checking','local_search','greedy'):
             o=run_scenario(**opts,algorithm=strategy)['stats']
             rows.append({'strategy':strategy,'assigned':o['allocated'],'unassigned':o['unallocated'],'mean_response_min':o['mean_response_min'],'runtime_ms':o['solver_runtime_ms'],'constraint_checks':o['constraint_checks'],'expanded_nodes':o['expanded_nodes'],'generated_nodes':o['generated_nodes'],'lookahead_checks':o['lookahead_checks']})
-        return jsonify({'rows':rows,'note':'Heuristic bounded solver variants, not complete CSP optimality claims; results are deterministic synthetic scenarios.'})
+            rows[-1].update({k:o[k] for k in ('expanded_nodes','generated_nodes','lookahead_checks','backtracks','backjumps','domain_pruned','local_iterations','budget_hits')})
+        return jsonify({'rows':rows,'note':'Bounded CSP search and local improvement; no global optimality guarantee; synthetic scenarios.'})
     except (ValueError,TypeError,KeyError) as ex:return jsonify({'error':str(ex)}),400
