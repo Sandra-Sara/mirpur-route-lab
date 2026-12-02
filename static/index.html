@@ -145,4 +145,557 @@ function cell(tr,value){let td=document.createElement('td');td.textContent=Strin
 el('compareDispatch').onclick=async()=>{const btn=el('compareDispatch');btn.disabled=true;el('dispatchStatus').textContent='Comparing four allocation strategies…';try{const payload={count:numeric('dispatchCount'),ambulances:numeric('unitsAmb'),rescue_vans:numeric('unitsRes'),fire_engines:numeric('unitsFire'),deadline:numeric('dispatchDeadline'),traffic:numeric('dispatchTraffic'),blocked_zones:numeric('dispatchBlocks')};const response=await fetch('/api/dispatch-compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok||data.error)throw Error(data.error||'Comparison failed');writeChart(el('dispatchCompare'),data.rows.map(r=>[r.strategy+' ('+r.runtime_ms+'ms)',r.assigned,payload.count]));el('dispatchStatus').textContent=data.note;}catch(e){el('dispatchStatus').textContent=e.message}finally{btn.disabled=false}};
 el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=true;el('dispatchStatus').textContent='Allocating synthetic requests…';try{const payload={count:numeric('dispatchCount'),ambulances:numeric('unitsAmb'),rescue_vans:numeric('unitsRes'),fire_engines:numeric('unitsFire'),deadline:numeric('dispatchDeadline'),traffic:numeric('dispatchTraffic'),blocked_zones:numeric('dispatchBlocks'),algorithm:el('dispatchSolver').value};const res=await fetch('/api/emergency-dispatch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await res.json();if(!res.ok||result.error)throw Error(result.error||'Dispatch calculation failed');const stats=result.stats;el('eRequests').textContent=stats.requests;el('eAssigned').textContent=stats.allocated;el('eUnassigned').textContent=stats.unallocated;el('eMean').textContent=stats.mean_response_min??'N/A';el('dispatchSummary').textContent=`${stats.units} units · ${stats.within_deadline} allocated requests within deadline · ${stats.constraint_checks} constraint checks · ${stats.solver_runtime_ms} ms solver runtime · ${stats.strategy}`;el('dispatchWarning').textContent=result.warning;el('dispatchStatus').textContent='Dispatch simulation complete';const counts={ambulance:0,rescue_van:0,fire_engine:0};for(const r of result.assignments)counts[r.unit_type]++;writeChart(el('dispatchCharts'),[['Assigned',stats.allocated,stats.requests],['Unassigned',stats.unallocated,stats.requests],['Ambulance trips',counts.ambulance,stats.requests],['Rescue van trips',counts.rescue_van,stats.requests],['Fire engine trips',counts.fire_engine,stats.requests]]);const tbody=el('dispatchRows');tbody.replaceChildren();for(const a of result.assignments.slice(0,250)){const tr=document.createElement('tr');[a.request,a.incident,a.severity,a.unit,a.response_min+' min',a.distance_proxy_km+' km'].forEach(v=>cell(tr,v));tbody.append(tr)}for(const a of result.unassigned.slice(0,250)){const tr=document.createElement('tr');[a.id,a.type,'—','UNASSIGNED','—',a.reason].forEach(v=>cell(tr,v));tbody.append(tr)}overlays.clearLayers();for(const u of result.units)L.circleMarker(u.location,{radius:6,weight:2,color:'#69edc0',fillColor:'#69edc0',fillOpacity:.9}).bindPopup(u.id+' · '+u.type).addTo(overlays);for(const q of result.requests_preview)L.circleMarker(q.location,{radius:4,color:'#f7aa7e',fillOpacity:.75}).bindPopup(q.id+' · '+q.type).addTo(overlays);for(const b of result.blocked_zones)L.circle(b.location,{radius:b.radius_km*1000,color:'#ff677d',fillOpacity:.15}).addTo(overlays);if(result.units.length)emap.fitBounds(L.latLngBounds([...result.units.map(u=>u.location),...result.requests_preview.map(r=>r.location)]),{padding:[24,24]});}catch(e){el('dispatchStatus').textContent='Error: '+e.message}finally{btn.disabled=false}};
 })();
-</script><script>if(new URLSearchParams(location.search).get('mode')==='emergency'){document.getElementById('dispatchMode')?.click()}</script></body></html>
+</script><script>if(new URLSearchParams(location.search).get('mode')==='emergency'){document.getElementById('dispatchMode')?.click()}</script>
+<!-- LAB 2 DYNAMIC PERFORMANCE GRAPHS -->
+
+<style>
+#lab2-dynamic-graphs {
+    margin: 24px;
+    padding: 22px;
+    background: #111d2d;
+    border: 1px solid #304052;
+    border-radius: 14px;
+    color: #e6edf7;
+    font-family: inherit;
+}
+
+#lab2-dynamic-graphs * {
+    box-sizing: border-box;
+}
+
+.lab2-controls {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.lab2-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.lab2-controls input,
+.lab2-controls select {
+    background: #1b2b40;
+    color: #e6edf7;
+    border: 1px solid #40516a;
+    padding: 10px;
+    border-radius: 6px;
+    width: 100%;
+}
+
+.lab2-graph-grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(280px, 1fr));
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.lab2-graph-card {
+    background: #152437;
+    border: 1px solid #293b50;
+    border-radius: 10px;
+    padding: 18px;
+    min-width: 0;
+}
+
+.lab2-graph-card h3 {
+    margin: 0 0 18px;
+    font-size: 16px;
+}
+
+.lab2-bar-row {
+    margin: 14px 0;
+}
+
+.lab2-bar-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.lab2-bar-track {
+    height: 12px;
+    background: #26384b;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.lab2-bar-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 8px;
+    transition: width 0.65s ease;
+}
+
+#lab2-run-benchmark {
+    background: #6ee7c5;
+    color: #09251f;
+    font-weight: bold;
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+#lab2-run-benchmark:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+#lab2-benchmark-status {
+    margin: 12px 0;
+    color: #9fb5ca;
+    white-space: pre-wrap;
+}
+
+.lab2-subtitle {
+    color: #9fb5ca;
+    font-size: 13px;
+}
+
+.lab2-graph-note {
+    color: #9fb5ca;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-top: 12px;
+}
+</style>
+
+<section id="lab2-dynamic-graphs">
+
+    <h2>Lab 2 - Dynamic CSP Performance Graphs</h2>
+
+    <p class="lab2-subtitle">
+        Compare resource allocation strategies using
+        actual simulation results.
+    </p>
+
+    <div class="lab2-controls">
+
+        <label>Emergency Requests
+            <select id="lab2-b-count">
+                <option value="100">100</option>
+                <option value="150">150</option>
+                <option value="250">250</option>
+            </select>
+        </label>
+
+        <label>Ambulances
+            <input id="lab2-b-ambulances"
+                   type="number" min="0" max="50"
+                   value="10">
+        </label>
+
+        <label>Rescue Vans
+            <input id="lab2-b-rescue"
+                   type="number" min="0" max="50"
+                   value="5">
+        </label>
+
+        <label>Fire Engines
+            <input id="lab2-b-fire"
+                   type="number" min="0" max="50"
+                   value="15">
+        </label>
+
+        <label>Traffic Factor
+            <input id="lab2-b-traffic"
+                   type="number" min="0" max="1"
+                   step="0.05" value="0.45">
+        </label>
+
+        <label>Deadline (minutes)
+            <input id="lab2-b-deadline"
+                   type="number" min="10" max="240"
+                   value="120">
+        </label>
+
+        <label>Blocked Zones
+            <input id="lab2-b-blocked"
+                   type="number" min="0" max="20"
+                   value="2">
+        </label>
+
+        <label>Random Seed
+            <input id="lab2-b-seed"
+                   type="number" value="24">
+        </label>
+
+    </div>
+
+    <button id="lab2-run-benchmark">
+        Generate Dynamic Graphs
+    </button>
+
+    <div id="lab2-benchmark-status" role="status">
+        Configure the scenario and run the benchmark.
+    </div>
+
+    <div class="lab2-graph-grid"
+         id="lab2-graph-output"></div>
+
+    <p class="lab2-graph-note">
+        Results are obtained from the existing dispatch comparison API.
+        Runtime measurements are single-run observations.
+        Strategy names refer to the existing bounded heuristic
+        implementations, not exhaustive classical CSP solvers.
+        Scalability uses the same fleet configuration and seed
+        for 100, 150 and 250 requests.
+    </p>
+</section>
+
+<script>
+(function () {
+    "use strict";
+
+    const el = id => document.getElementById(id);
+
+    const colors = {
+        backtracking: "#6ee7c5",
+        backjumping: "#60a5fa",
+        forward_checking: "#fbbf24",
+        local_search: "#c4b5fd"
+    };
+
+    const names = {
+        backtracking: "Backtracking",
+        backjumping: "Backjumping",
+        forward_checking: "Forward Checking",
+        local_search: "Local Search (Greedy)"
+    };
+
+    const output = el("lab2-graph-output");
+    const status = el("lab2-benchmark-status");
+    const button = el("lab2-run-benchmark");
+
+    // Place new graphs near the existing Lab 2 results.
+    // Fall back to the end of the page if no matching
+    // section heading is found.
+    const section = el("lab2-dynamic-graphs");
+
+    const heading = Array.from(
+        document.querySelectorAll("h1,h2,h3,h4")
+    ).find(h =>
+        h.textContent.toLowerCase()
+            .includes("request") &&
+        h.textContent.toLowerCase()
+            .includes("assignments")
+    );
+
+    if (heading) {
+        const parent = heading.closest(
+            "section, article, .panel, .card"
+        );
+
+        if (parent && !parent.contains(section)) {
+            parent.insertAdjacentElement(
+                "afterend", section
+            );
+        }
+    }
+
+    function readNumber(id, min, max, integer) {
+        const input = el(id);
+        const value = Number(input.value);
+
+        if (
+            input.value.trim() === "" ||
+            !Number.isFinite(value) ||
+            value < min ||
+            value > max ||
+            (integer && !Number.isInteger(value))
+        ) {
+            throw new Error(
+                "Invalid value for " + id
+            );
+        }
+
+        return value;
+    }
+
+    function getInputs() {
+        const p = {
+            count: Number(el("lab2-b-count").value),
+            ambulances: readNumber(
+                "lab2-b-ambulances", 0, 50, true
+            ),
+            rescue_vans: readNumber(
+                "lab2-b-rescue", 0, 50, true
+            ),
+            fire_engines: readNumber(
+                "lab2-b-fire", 0, 50, true
+            ),
+            traffic: readNumber(
+                "lab2-b-traffic", 0, 1, false
+            ),
+            deadline: readNumber(
+                "lab2-b-deadline", 10, 240, true
+            ),
+            blocked_zones: readNumber(
+                "lab2-b-blocked", 0, 20, true
+            ),
+            seed: readNumber(
+                "lab2-b-seed", -2147483648,
+                2147483647, true
+            )
+        };
+
+        if (
+            p.ambulances +
+            p.rescue_vans +
+            p.fire_engines === 0
+        ) {
+            throw new Error(
+                "At least one response vehicle is required."
+            );
+        }
+
+        return p;
+    }
+
+    async function compare(payload) {
+        const response = await fetch(
+            "/api/dispatch-compare", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(payload)
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || data.error) {
+            throw new Error(
+                data.error || "Comparison API failed."
+            );
+        }
+
+        if (
+            !Array.isArray(data.rows) ||
+            !data.rows.length
+        ) {
+            throw new Error(
+                "No comparison results returned."
+            );
+        }
+
+        return data.rows;
+    }
+
+    function drawGraph(title, rows, unit, fixedMax) {
+        const card = document.createElement("div");
+        card.className = "lab2-graph-card";
+
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        card.appendChild(heading);
+
+        const valid = rows
+            .map(r => r.value)
+            .filter(v =>
+                v !== null &&
+                Number.isFinite(Number(v))
+            )
+            .map(Number);
+
+        const maximum =
+            fixedMax || Math.max(1, ...valid);
+
+        rows.forEach(row => {
+            const wrapper = document.createElement("div");
+            wrapper.className = "lab2-bar-row";
+
+            const label = document.createElement("div");
+            label.className = "lab2-bar-label";
+
+            const name = document.createElement("span");
+            name.textContent = row.label;
+
+            const value = document.createElement("strong");
+
+            const available =
+                row.value !== null &&
+                row.value !== undefined &&
+                Number.isFinite(Number(row.value));
+
+            value.textContent = available
+                ? Number(row.value).toLocaleString(
+                    undefined,
+                    {maximumFractionDigits: 2}
+                  ) + (unit ? " " + unit : "")
+                : "N/A";
+
+            label.append(name, value);
+
+            const track = document.createElement("div");
+            track.className = "lab2-bar-track";
+
+            const fill = document.createElement("div");
+            fill.className = "lab2-bar-fill";
+            fill.style.background =
+                colors[row.strategy] || "#6ee7c5";
+
+            track.appendChild(fill);
+            wrapper.append(label, track);
+            card.appendChild(wrapper);
+
+            const width = available
+                ? Math.min(
+                    100,
+                    Math.max(
+                        0,
+                        Number(row.value) / maximum * 100
+                    )
+                  )
+                : 0;
+
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    fill.style.width = width + "%";
+                });
+            });
+        });
+
+        output.appendChild(card);
+    }
+
+    function metricRows(rows, calculate) {
+        return rows.map(r => ({
+            label: names[r.strategy] || r.strategy,
+            strategy: r.strategy,
+            value: calculate(r)
+        }));
+    }
+
+    async function generateGraphs() {
+        button.disabled = true;
+        output.replaceChildren();
+
+        try {
+            const params = getInputs();
+
+            status.textContent =
+                "Running selected emergency scenario...";
+
+            const rows = await compare(params);
+
+            drawGraph(
+                "1. Allocation Success Rate",
+                metricRows(rows, r =>
+                    100 * r.assigned / params.count
+                ),
+                "%", 100
+            );
+
+            drawGraph(
+                "2. Assigned Requests",
+                metricRows(rows, r => r.assigned),
+                "", params.count
+            );
+
+            drawGraph(
+                "3. Unassigned Requests",
+                metricRows(rows, r => r.unassigned),
+                "", params.count
+            );
+
+            drawGraph(
+                "4. Average Response Time",
+                metricRows(rows, r =>
+                    r.assigned > 0
+                        ? r.mean_response_min
+                        : null
+                ),
+                "min"
+            );
+
+            drawGraph(
+                "5. Solver Runtime",
+                metricRows(rows, r => r.runtime_ms),
+                "ms"
+            );
+
+            drawGraph(
+                "6. Constraint Checks",
+                metricRows(rows, r =>
+                    r.constraint_checks
+                ),
+                ""
+            );
+
+            const scaling = [];
+
+            for (const count of [100, 150, 250]) {
+                status.textContent =
+                    "Scalability benchmark: " +
+                    count + " requests...";
+
+                const result = count === params.count
+                    ? rows
+                    : await compare({
+                        ...params,
+                        count: count
+                    });
+
+                result.forEach(r => {
+                    scaling.push({
+                        label:
+                            count + " | " +
+                            (names[r.strategy] ||
+                             r.strategy),
+                        strategy: r.strategy,
+                        value: 100 * r.assigned / count
+                    });
+                });
+            }
+
+            drawGraph(
+                "7. Scalability - Success Rate",
+                scaling,
+                "%", 100
+            );
+
+            drawGraph(
+                "8. Allocation Failure Rate",
+                metricRows(rows, r =>
+                    100 * r.unassigned / params.count
+                ),
+                "%", 100
+            );
+
+            status.textContent =
+                "Benchmark complete. " +
+                params.count + " requests, " +
+                (params.ambulances +
+                 params.rescue_vans +
+                 params.fire_engines) +
+                " vehicles. " +
+                "All graphs use backend results.";
+
+        } catch (error) {
+            status.textContent =
+                "Benchmark error: " + error.message;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    button.addEventListener(
+        "click", generateGraphs
+    );
+
+})();
+</script>
+
+<!-- END LAB 2 DYNAMIC PERFORMANCE GRAPHS -->
+</body></html>
