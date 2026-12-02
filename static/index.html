@@ -345,6 +345,10 @@ el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=tru
     <p class="lab2-graph-note">
         Results are obtained from the existing dispatch comparison API.
         Runtime measurements are single-run observations.
+        Expanded nodes count processed partial assignment states.
+        Generated nodes count feasible candidate successors.
+        Look-ahead checks count candidate/future-request evaluations.
+        These are not recursive CSP tree expansion counts.
         Strategy names refer to the existing bounded heuristic
         implementations, not exhaustive classical CSP solvers.
         Scalability uses the same fleet configuration and seed
@@ -630,6 +634,24 @@ el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=tru
                 metricRows(rows, r =>
                     r.constraint_checks
                 ),
+                ""
+            );
+
+            drawGraph(
+                "9. Expanded Assignment Nodes",
+                metricRows(rows, r => r.expanded_nodes),
+                "nodes"
+            );
+
+            drawGraph(
+                "10. Generated Feasible Successors",
+                metricRows(rows, r => r.generated_nodes),
+                "nodes"
+            );
+
+            drawGraph(
+                "11. Look-ahead Checks",
+                metricRows(rows, r => r.lookahead_checks),
                 ""
             );
 

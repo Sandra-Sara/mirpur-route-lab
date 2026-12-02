@@ -35,6 +35,9 @@ def solve(units,requests,blocked,traffic=.45,deadline=120,algorithm='backtrackin
     """
     started=time.perf_counter(); availability={u['id']:float(u['ready_min']) for u in units};capacity={u['id']:u['capacity'] for u in units};positions={u['id']:u['location'] for u in units}
     assigned=[];unassigned=[];iterations=0
+    expanded_nodes=0
+    generated_nodes=0
+    lookahead_checks=0
     def feasible(req,unit,av,pos,remaining):
         if unit['type'] not in SKILLS[req['type']] or remaining[unit['id']]<req['demand']:return None
         direct=km(pos[unit['id']],req['location'])
@@ -49,11 +52,13 @@ def solve(units,requests,blocked,traffic=.45,deadline=120,algorithm='backtrackin
     # Reassigning consumed vehicles requires a scheduling CSP; use a bounded beam of best feasible next placements.
     # Greedy dispatch with forward feasibility for other high-severity requests and one-step backjumping.
     for req_index,req in enumerate(reqs):
+        expanded_nodes+=1
         options=[]
         for u in units:
             iterations+=1
             result=feasible(req,u,availability,positions,capacity)
             if result:
+                generated_nodes+=1
                 arr,travel,d=result
                 score=arr+(.7 if u['type']=='fire_engine' and req['type']=='flood' else 0)+.25*travel
                 options.append((score,u['id'],u,arr,travel,d))
@@ -66,6 +71,7 @@ def solve(units,requests,blocked,traffic=.45,deadline=120,algorithm='backtrackin
             future=reqs[req_index+1:req_index+11]
             constrained=[]
             for o in options[:min(8,len(options))]:
+                lookahead_checks+=len(future)
                 _,uid,u,arr,travel,d=o
                 available_alt=sum(1 for nxt in future if len([z for z in units if z['type'] in SKILLS[nxt['type']] and capacity[z['id']]>=nxt['demand']])==1 and u['type'] in SKILLS[nxt['type']])
                 constrained.append((o[0]+available_alt*3,o))
@@ -74,7 +80,7 @@ def solve(units,requests,blocked,traffic=.45,deadline=120,algorithm='backtrackin
         capacity[uid]-=req['demand'];availability[uid]=arr+8+req['severity']*3;positions[uid]=req['location']
         assigned.append({'request':req['id'],'incident':req['type'],'severity':req['severity'],'unit':uid,'unit_type':u['type'],'arrival_min':arr,'response_min':round(arr-req['reported_min'],2),'travel_min':travel,'distance_proxy_km':d,'location':req['location']})
     elapsed=(time.perf_counter()-started)*1000
-    return {'assignments':assigned,'unassigned':unassigned,'stats':{'requests':len(requests),'allocated':len(assigned),'unallocated':len(unassigned),'units':len(units),'within_deadline':sum(a['response_min']<=deadline for a in assigned),'mean_response_min':round(sum(a['response_min'] for a in assigned)/len(assigned),2) if assigned else None,'solver_runtime_ms':round(elapsed,2),'constraint_checks':iterations,'strategy':algorithm},'warning':'Educational deterministic synthetic dispatch. Distances are geodesic proxies with simulated detours, NOT verified road routes, real travel times or an operational emergency dispatch recommendation.'}
+    return {'assignments':assigned,'unassigned':unassigned,'stats':{'requests':len(requests),'allocated':len(assigned),'unallocated':len(unassigned),'units':len(units),'within_deadline':sum(a['response_min']<=deadline for a in assigned),'mean_response_min':round(sum(a['response_min'] for a in assigned)/len(assigned),2) if assigned else None,'solver_runtime_ms':round(elapsed,2),'constraint_checks':iterations,'expanded_nodes':expanded_nodes,'generated_nodes':generated_nodes,'lookahead_checks':lookahead_checks,'strategy':algorithm},'warning':'Educational deterministic synthetic dispatch. Distances are geodesic proxies with simulated detours, NOT verified road routes, real travel times or an operational emergency dispatch recommendation.'}
 
 def run_scenario(**options):
     args={k:options[k] for k in ('count','ambulances','rescue_vans','fire_engines','seed','traffic','deadline','blocked_zones','algorithm') if k in options}
