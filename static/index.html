@@ -709,4 +709,61 @@ el('runDispatch').onclick=async()=>{const btn=el('runDispatch');btn.disabled=tru
 </script>
 
 <!-- END LAB 2 DYNAMIC PERFORMANCE GRAPHS -->
+
+<script>
+(function () {
+    function addLab4Navigation() {
+        if (document.getElementById("lab4-nav")) return;
+
+        const buttons = document.querySelectorAll(
+            "button, a"
+        );
+
+        const target = [...buttons].find(e =>
+            e.textContent.replace(/\s+/g, " ").trim()
+            === "Adversarial Simulation"
+        );
+
+        const link = document.createElement("a");
+
+        link.id = "lab4-nav";
+        link.href = "/lab4";
+        link.textContent = "Lab 4 - Relief Optimization";
+
+        link.style.cssText = `
+            display:block;
+            padding:12px;
+            margin:10px 0;
+            border:1px solid #6ee7c5;
+            border-radius:8px;
+            background:#173b40;
+            color:#6ee7c5;
+            text-decoration:none;
+            text-align:center;
+            font-size:13px;
+            font-weight:600;
+            box-sizing:border-box;
+        `;
+
+        if (target && target.parentElement) {
+            target.parentElement.after(link);
+        } else {
+            link.style.position = "fixed";
+            link.style.bottom = "20px";
+            link.style.left = "20px";
+            link.style.zIndex = "9999";
+            document.body.appendChild(link);
+        }
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            addLab4Navigation
+        );
+    } else {
+        addLab4Navigation();
+    }
+})();
+</script>
 </body></html>
