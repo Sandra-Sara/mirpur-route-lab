@@ -126,6 +126,15 @@ def health():return jsonify({'ok':True,'region':'Mirpur, Dhaka','graph_cached':b
 from api.adversarial import register as register_adversarial
 register_adversarial(app, fetch_roads)
 
+
+
+# Lab 4: standalone relief optimizer; existing routes are unchanged.
+@app.get('/lab4')
+def lab4_relief_optimizer():
+    from flask import send_from_directory
+    from pathlib import Path
+    return send_from_directory(str(Path(__file__).resolve().parent.parent / 'static'), 'metaheuristics.html')
+
 if __name__=='__main__':app.run(debug=True,port=5000)
 
 @app.post('/api/compare')
